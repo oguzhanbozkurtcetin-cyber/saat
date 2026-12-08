@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Saat">
+<meta name="theme-color" content="#000000">
+<meta name="format-detection" content="telephone=no">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" sizes="180x180" href="icon-180.png">
+<title>Saat</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0;
+      -webkit-user-select: none; user-select: none;
+      -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; background: #000; color: #fff; overflow: hidden;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
+      touch-action: manipulation; overscroll-behavior: none; }
+  body { display: flex; flex-direction: column; height: 100vh; height: 100dvh;
+      padding-top: env(safe-area-inset-top); }
+
+  #time { flex: 0 0 auto; height: 38vh; display: flex; align-items: center; justify-content: center;
+      font-size: min(21vw, 110px); font-weight: 200; letter-spacing: -0.02em;
+      font-variant-numeric: tabular-nums; font-feature-settings: "tnum"; white-space: nowrap; }
+
+  #buttons { display: flex; justify-content: space-between; padding: 0 16px 14px; }
+  .btn { width: 82px; height: 82px; border-radius: 50%; border: 2px solid var(--bg);
+      background: var(--bg); color: var(--fg); box-shadow: inset 0 0 0 2px #000;
+      font: 400 17px -apple-system, sans-serif; display: flex; align-items: center; justify-content: center;
+      touch-action: none; }
+  .gray  { --bg: #333336; --fg: #fff; }
+  .gray.off { --fg: #8d8d93; --bg: #1c1c1e; }
+  .green { --bg: #0a2a12; --fg: #30d158; }
+  .red   { --bg: #330e0c; --fg: #ff453a; }
+
+  #lower { flex: 1 1 auto; position: relative; min-height: 0; padding: 0 16px; }
+  #laps { height: 100%; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+  .lap { display: flex; justify-content: space-between; padding: 11px 0; font-size: 17px;
+      border-top: 0.5px solid #2c2c2e; font-variant-numeric: tabular-nums; }
+  .lap:last-child { border-bottom: 0.5px solid #2c2c2e; }
+  .best { color: #30d158; } .worst { color: #ff453a; }
+
+  /* görünmez 3x4 tuş takımı: yalnızca kronometre dururken aktif */
+  #pad { position: absolute; inset: 0; display: grid; grid-template: repeat(4, 1fr) / repeat(3, 1fr);
+      touch-action: none; }
+  #pad div { opacity: 0; }
+  body.running #pad { pointer-events: none; }
+
+  #tabs { display: flex; justify-content: space-around; background: rgba(22,22,22,0.94);
+      border-top: 0.5px solid #2c2c2e; padding: 6px 0 calc(env(safe-area-inset-bottom) + 4px); }
+  .tab { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 3px;
+      color: #8d8d93; font-size: 10px; font-weight: 500; }
+  .tab svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 1.8;
+      stroke-linecap: round; stroke-linejoin: round; }
+  .tab.on { color: #ff9f0a; }
+
+  #dot { position: fixed; top: calc(env(safe-area-inset-top) + 4px); left: 8px; width: 3px; height: 3px;
+      border-radius: 50%; background: #fff; opacity: 0; pointer-events: none; }
+  #dot.listen { opacity: .2; }
+  #dot.hit { opacity: .2; background: #30d158; }
+</style>
+</head>
+<body>
+<div id="dot"></div>
+<div id="time">00:00,00</div>
+<div id="buttons">
+  <div id="left" class="btn gray off">Tur</div>
+  <div id="right" class="btn green">Başlat</div>
+</div>
+<div id="lower">
+  <div id="laps"></div>
+  <div id="pad"></div>
+</div>
+<nav id="tabs">
+  <div class="tab"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18M5 7h14M5 17h14"/></svg>Dünya Saati</div>
+  <div class="tab"><svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="7.5"/><path d="M12 9v4l2.5 2M4 5l3-2.5M20 5l-3-2.5M7 19.5 5.5 21M17 19.5l1.5 1.5"/></svg>Alarmlar</div>
+  <div class="tab on"><svg viewBox="0 0 24 24"><circle cx="12" cy="13.5" r="8"/><path d="M12 13.5V8.5M10 2.5h4M12 2.5v3M18.5 6.5l1.5-1.5"/></svg>Kronometre</div>
+  <div class="tab"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3v3M12 12l4-4"/></svg>Zamanlayıcı</div>
+</nav>
+
+<script>
+// PARSER START
+const NUMS = { sıfır:0, bir:1, iki:2, üç:3, dört:4, beş:5, altı:6, yedi:7, sekiz:8, dokuz:9,
+  on:10, yirmi:20, otuz:30, kırk:40, elli:50, altmış:60, yetmiş:70, seksen:80, doksan:90 };
+const NUM_KEYS = Object.keys(NUMS).sort((a, b) => b.length - a.length);
+
+// "onbeş" gibi bitişik yazılmış sayıları parçalar; tamamı sayı değilse null
+function splitNumWord(w) {
+  const out = [];
+  while (w) {
+    const k = NUM_KEYS.find(k => w.startsWith(k));
+    if (!k) return null;
+    out.push(NUMS[k]); w = w.slice(k.length);
+  }
+  return out;
+}
+
+function tokenize(text) {
+  const s = String(text).toLocaleLowerCase('tr-TR')
+    .replace(/(\d)\s*[,.]\s*(\d)/g, '$1 virgül $2')
+    .replace(/(\d)\s*:\s*(\d)/g, '$1 : $2');
+  const toks = [];
+  let words = [];
+  const flush = () => {           // onlar + birler birleşir: "kırk", "beş" -> 45
+    for (let i = 0; i < words.length; i++) {
+      let v = words[i];
+      if (v >= 10 && words[i + 1] > 0 && words[i + 1] < 10) v += words[++i];
+      toks.push({ t: 'num', v, s: String(v) });
+    }
+    words = [];
+  };
+  for (const w of s.match(/\d+|:|[a-zçğıöşüâî]+/g) || []) {
+    let m = null;
+    if (/^\d+$/.test(w)) { flush(); toks.push({ t: 'num', v: +w, s: w }); continue; }
+    if (w === ':') m = 'col';
+    else if (w.startsWith('dakika')) m = 'min';
+    else if (w.startsWith('saniye')) m = 'sec';
+    else if (w.startsWith('salise')) m = 'cs';
+    else if (w.startsWith('buçuk')) m = 'half';
+    else if (w === 'virgül' || w === 'nokta') m = 'dec';
+    if (m) { flush(); toks.push({ t: m }); continue; }
+    const parts = splitNumWord(w);
+    if (parts) words.push(...parts); else flush();
+  }
+  flush();
+  return toks;
+}
+
+// Metni santisaniyeye çevirir (00:12,34 -> 1234). Sayı yoksa null.
+function parseSpoken(text) {
+  let min = 0, sec = null, frac = null, csDirect = null, half = false;
+  let pending = null, inFrac = false, found = false, lastMin = false;
+  for (const k of tokenize(text)) {
+    if (k.t === 'num') {
+      found = true;
+      if (inFrac) frac = (frac || '') + k.s;
+      else if (pending) { sec = pending.v; csDirect = k.s; pending = null; } // "on iki otuz dört"
+      else if (sec !== null) csDirect = k.s;                                // "on saniye otuz dört"
+      else pending = k;
+    } else if (k.t === 'min' || k.t === 'col') {
+      if (pending) { min = pending.v; pending = null; }
+      else if (half && sec !== null) { min = sec; sec = 30; half = false; } // "bir buçuk dakika"
+      lastMin = true; continue;
+    } else if (k.t === 'sec') {
+      if (pending) { sec = pending.v; pending = null; }
+    } else if (k.t === 'dec') {
+      if (pending) { sec = pending.v; pending = null; }
+      inFrac = true;
+    } else if (k.t === 'half') {
+      if (pending) { sec = pending.v; pending = null; half = true; }
+      else if (lastMin && sec === null) sec = 30;                           // "bir dakika buçuk"
+    } else if (k.t === 'cs') {
+      if (pending) { csDirect = pending.s; pending = null; }
+    }
+    lastMin = false;
+  }
+  if (pending) { if (sec === null) sec = pending.v; else csDirect = pending.s; }
+  if (!found) return null;
+  let cs = 0;
+  if (frac !== null) cs = +(frac + '00').slice(0, 2);
+  else if (csDirect !== null) cs = +csDirect.padStart(2, '0').slice(-2);
+  else if (half) cs = 50;
+  return min * 6000 + (sec || 0) * 100 + cs;
+}
+
+// Gizli tuş takımı: 1*23#45 -> 01:23,45
+function parseKeys(buf) {
+  const star = buf.indexOf('*');
+  const m = star < 0 ? '' : buf.slice(0, star);
+  const rest = (star < 0 ? buf : buf.slice(star + 1)).replace(/\*/g, '');
+  const hash = rest.indexOf('#');
+  const s = hash < 0 ? rest : rest.slice(0, hash);
+  const c = hash < 0 ? '' : rest.slice(hash + 1).replace(/#/g, '');
+  return (+m || 0) * 6000 + (+s || 0) * 100 + (c ? +(c + '00').slice(0, 2) : 0);
+}
+
+function fmt(cs) {
+  cs = Math.max(0, Math.floor(cs));
+  const p = n => String(n).padStart(2, '0');
+  return p(Math.floor(cs / 6000)) + ':' + p(Math.floor(cs / 100) % 60) + ',' + p(cs % 100);
+}
+// PARSER END
+
+const $ = id => document.getElementById(id);
+const timeEl = $('time'), leftBtn = $('left'), rightBtn = $('right'), lapsEl = $('laps'), dot = $('dot');
+let running = false, base = 0, t0 = 0, laps = [], lapBase = 0, raf = 0, keyBuf = '';
+
+const now = () => running ? base + (performance.now() - t0) / 10 : base;
+
+function render() {
+  timeEl.textContent = fmt(now());
+  const cur = lapsEl.firstChild;
+  if (cur && cur.dataset.cur) cur.lastChild.textContent = fmt(now() - lapBase);
+}
+function loop() { render(); raf = requestAnimationFrame(loop); }
+
+function renderLaps() {
+  lapsEl.textContent = '';
+  if (!running && base === 0) return;
+  let best = -1, worst = -1;
+  if (laps.length >= 2) {
+    best = laps.indexOf(Math.min(...laps)); worst = laps.indexOf(Math.max(...laps));
+  }
+  const row = (label, cs, cls) => {
+    const d = document.createElement('div');
+    d.className = 'lap ' + (cls || '');
+    d.innerHTML = '<span></span><span></span>';
+    d.firstChild.textContent = label; d.lastChild.textContent = fmt(cs);
+    lapsEl.appendChild(d); return d;
+  };
+  row('Tur ' + (laps.length + 1), now() - lapBase).dataset.cur = '1';
+  for (let i = laps.length - 1; i >= 0; i--)
+    row('Tur ' + (i + 1), laps[i], i === best ? 'best' : i === worst ? 'worst' : '');
+}
+
+function updateButtons() {
+  document.body.classList.toggle('running', running);
+  rightBtn.textContent = running ? 'Durdur' : 'Başlat';
+  rightBtn.className = 'btn ' + (running ? 'red' : 'green');
+  leftBtn.textContent = running || base === 0 ? 'Tur' : 'Sıfırla';
+  leftBtn.className = 'btn gray' + (!running && base === 0 ? ' off' : '');
+}
+
+function start() { running = true; t0 = performance.now(); keyBuf = ''; updateButtons(); renderLaps(); loop(); }
+function stop() { base = now(); running = false; cancelAnimationFrame(raf); render(); updateButtons(); }
+function setElapsed(cs) {
+  if (running) return;
+  base = cs; if (lapBase > base) lapBase = 0;
+  timeEl.textContent = fmt(base); updateButtons(); renderLaps();
+}
+
+leftBtn.addEventListener('click', () => {
+  if (running) { const n = now(); laps.push(n - lapBase); lapBase = n; renderLaps(); }
+  else if (base > 0) { base = 0; laps = []; lapBase = 0; keyBuf = ''; render(); updateButtons(); renderLaps(); }
+});
+
+// --- Ses tanıma ---
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let rec = null;
+function listen() {
+  if (!SR) return;
+  try {
+    const r = new SR();
+    r.lang = 'tr-TR'; r.interimResults = true; r.continuous = true; r.maxAlternatives = 1;
+    r.onresult = e => {
+      let t = '';
+      for (let i = 0; i < e.results.length; i++) t += e.results[i][0].transcript + ' ';
+      const v = parseSpoken(t);
+      if (v !== null && !running) { setElapsed(v); keyBuf = ''; dot.className = 'hit'; }
+    };
+    r.onerror = () => { if (rec === r) rec = null; dot.className = ''; };
+    r.onend = () => { if (rec === r) rec = null; dot.className = ''; };
+    r.start();
+    rec = r; dot.className = 'listen';
+  } catch (e) { rec = null; dot.className = ''; }
+}
+function endRec(abort) {
+  const r = rec; rec = null; dot.className = '';
+  if (!r) return;
+  try { abort ? r.abort() : r.stop(); } catch (e) {}
+}
+
+// --- Sağ düğme: kısa bas = Başlat/Durdur, dururken basılı tut = dinle ---
+let pressT = 0;
+rightBtn.addEventListener('pointerdown', e => {
+  e.preventDefault();
+  try { rightBtn.setPointerCapture(e.pointerId); } catch (_) {}
+  pressT = performance.now();
+  if (!running) listen();   // iOS: start() kullanıcı hareketinin içinde çağrılmalı
+});
+function release(cancelled) {
+  if (!pressT) return;
+  const short = !cancelled && performance.now() - pressT < 400;
+  pressT = 0;
+  if (running) { if (short) stop(); return; }
+  if (short) { endRec(true); start(); } else endRec(false);
+}
+rightBtn.addEventListener('pointerup', () => release(false));
+rightBtn.addEventListener('pointercancel', () => release(true));
+
+// --- Gizli tuş takımı ---
+for (const k of '123456789*0#') {
+  const d = document.createElement('div');
+  d.addEventListener('pointerdown', e => {
+    e.preventDefault();
+    if (running) return;
+    keyBuf += k; setElapsed(parseKeys(keyBuf));
+  });
+  $('pad').appendChild(d);
+}
+
+// Süreye uzun bas: girişi temizle
+let clearT = 0;
+timeEl.addEventListener('pointerdown', () => {
+  clearTimeout(clearT);
+  clearT = setTimeout(() => { if (!running) { keyBuf = ''; setElapsed(0); } }, 600);
+});
+for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) timeEl.addEventListener(ev, () => clearTimeout(clearT));
+
+// Yakınlaştırma ve uzun basma menülerini engelle
+for (const ev of ['gesturestart', 'contextmenu', 'dblclick', 'selectstart'])
+  document.addEventListener(ev, e => e.preventDefault());
+document.addEventListener('touchmove', e => { if (!e.target.closest('#laps')) e.preventDefault(); }, { passive: false });
+</script>
+</body>
+</html>
