@@ -238,7 +238,11 @@ function setElapsed(cs) {
 
 leftBtn.addEventListener('click', () => {
   if (running) { const n = now(); laps.push(n - lapBase); lapBase = n; renderLaps(); }
-  else if (base > 0) { base = 0; laps = []; lapBase = 0; keyBuf = ''; render(); updateButtons(); renderLaps(); }
+  else if (base > 0) {
+    base = 0; laps = []; lapBase = 0; keyBuf = ''; render(); updateButtons(); renderLaps();
+    // iOS ses tanıma bir kullanımdan sonra takılabiliyor; yeniden yükleme kapat-aç ile aynı etkiyi verir
+    endRec(true); setTimeout(() => location.reload(), 50);
+  }
 });
 
 // --- Ses tanıma ---
