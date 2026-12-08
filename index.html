@@ -100,8 +100,12 @@ function splitNumWord(w) {
 
 function tokenize(text) {
   const s = String(text).toLocaleLowerCase('tr-TR')
+    // iOS "üç yirmi üç"yü saat gibi "3:23" yazar: arkasında salise yoksa saniye,salise say
+    .replace(/(\d+)\s*[:.]\s*(\d+)(?!\d|\s*[,.:]\s*\d)/g, '$1 virgül $2')
     .replace(/(\d)\s*[,.]\s*(\d)/g, '$1 virgül $2')
-    .replace(/(\d)\s*:\s*(\d)/g, '$1 : $2');
+    .replace(/(\d)\s*:\s*(\d)/g, '$1 : $2')
+    // "üç yirmi üç" tanıyıcıdan "323" diye gelebilir: son iki hane salise (ardından saniye/dakika yoksa)
+    .replace(/\b(\d{1,2})(\d{2})\b(?!\s*(saniye|dakika))/g, '$1 $2');
   const toks = [];
   let words = [];
   const flush = () => {           // onlar + birler birleşir: "kırk", "beş" -> 45
